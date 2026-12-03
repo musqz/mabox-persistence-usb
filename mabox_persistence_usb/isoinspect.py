@@ -13,9 +13,9 @@ import enum
 import hashlib
 import re
 import subprocess
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
 
 from . import constants
 
@@ -57,16 +57,29 @@ def read_expected_checksum(checksum_path: Path) -> str:
     return checksum_path.read_text().split()[0].strip().lower()
 
 
-def hash_file(path: Path, chunk_size: int = 4 * 1024 * 1024) -> str:
+def hash_file(
+    path: Path,
+    chunk_size: int = 4 * 1024 * 1024,
+    progress: Callable[[int, int], None] | None = None,
+) -> str:
     digest = hashlib.sha256()
+    total = path.stat().st_size
+    done = 0
     with open(path, "rb") as f:
         while chunk := f.read(chunk_size):
             digest.update(chunk)
+            done += len(chunk)
+            if progress:
+                progress(done, total)
     return digest.hexdigest()
 
 
-def verify_source_checksum(iso_path: Path, checksum_path: Path) -> bool:
-    return hash_file(iso_path).lower() == read_expected_checksum(checksum_path)
+def verify_source_checksum(
+    iso_path: Path,
+    checksum_path: Path,
+    progress: Callable[[int, int], None] | None = None,
+) -> bool:
+    return hash_file(iso_path, progress=progress).lower() == read_expected_checksum(checksum_path)
 
 
 def build_bsdtar_list_command(iso_path: Path) -> list[str]:
@@ -135,7 +148,9 @@ class IsoInspection:
     hook_support: HookSupport
 
 
-def inspect_iso(iso_path: Path) -> IsoInspection:
+def inspect_iso(
+    iso_path: Path, progress: Callable[[int, int], None] | None = None
+) -> IsoInspection:
     volume_id = read_iso9660_volume_id(iso_path)
     listing_raw = subprocess.run(
         build_bsdtar_list_command(iso_path), capture_output=True, text=True, check=True
@@ -143,7 +158,7 @@ def inspect_iso(iso_path: Path) -> IsoInspection:
     members = parse_bsdtar_listing(listing_raw)
 
     checksum_path = find_checksum_file(iso_path)
-    checksum_ok = verify_source_checksum(iso_path, checksum_path) if checksum_path else None
+    checksum_ok = verify_source_checksum(iso_path, checksum_path, progress) if checksum_path else None
 
     def _extract(member: str) -> str:
         return subprocess.run(
