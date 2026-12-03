@@ -169,14 +169,16 @@ def _cmd_write(args: argparse.Namespace) -> int:
         print(f"error: {iso_path} does not exist", file=sys.stderr)
         return 1
 
-    report = isoinspect.inspect_iso(iso_path, checksum_progress())
-    if not report.volume_id_ok and not args.force:
+    volume_id = isoinspect.read_iso9660_volume_id(iso_path)
+    if volume_id != constants.ISO_VOLID and not args.force:
         print(
-            f"error: {iso_path} has volume id {report.volume_id!r}, expected {constants.ISO_VOLID!r} "
+            f"error: {iso_path} has volume id {volume_id!r}, expected {constants.ISO_VOLID!r} "
             f"-- this does not look like a mabox-snapshot ISO. Pass --force to write it anyway.",
             file=sys.stderr,
         )
         return 1
+
+    report = isoinspect.inspect_iso(iso_path, checksum_progress())
     if report.checksum_path and not report.checksum_ok:
         print(
             f"error: {iso_path} does not match its checksum at {report.checksum_path} -- "
