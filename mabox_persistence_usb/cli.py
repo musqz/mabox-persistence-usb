@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import shutil
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 from . import __version__, constants, device, isoinspect, partition, privilege, safety, verify, writer
@@ -34,8 +35,31 @@ def print_banner() -> None:
 WRITE_INTRO = (
     "This writes a mabox-snapshot ISO to a USB drive and adds a\n"
     "persistent MABOX_PERSIST overlay partition. The target drive\n"
-    "will be completely erased."
+    "will be completely erased.\n"
+    "\n"
+    "If a .sha256 file sits next to the ISO, it is verified first;\n"
+    "for a large ISO this takes a few minutes."
 )
+
+
+def checksum_progress() -> Callable[[int, int], None]:
+    last = {"step": -1}
+
+    def report(done: int, total: int) -> None:
+        pct = min(done * 100 // total, 100) if total else 100
+        tty = sys.stderr.isatty()
+        step = pct if tty else pct // 10
+        if step == last["step"]:
+            return
+        last["step"] = step
+        if tty:
+            end = "\n" if pct == 100 else ""
+            gib = f"{done / 2**30:.1f}/{total / 2**30:.1f} GiB"
+            print(f"\rChecking ISO checksum... {pct:3d}% ({gib})", end=end, file=sys.stderr, flush=True)
+        else:
+            print(f"Checking ISO checksum... {pct}%", file=sys.stderr, flush=True)
+
+    return report
 
 
 def emphasize(text: str) -> str:
@@ -82,7 +106,7 @@ def cmd_inspect(args: argparse.Namespace) -> int:
         print(f"error: {iso_path} does not exist", file=sys.stderr)
         return 1
 
-    report = isoinspect.inspect_iso(iso_path)
+    report = isoinspect.inspect_iso(iso_path, checksum_progress())
     print(f"path:             {report.path}")
     match_note = "matches" if report.volume_id_ok else "DOES NOT MATCH"
     print(f"volume id:        {report.volume_id!r} ({match_note} {constants.ISO_VOLID!r})")
@@ -145,7 +169,7 @@ def _cmd_write(args: argparse.Namespace) -> int:
         print(f"error: {iso_path} does not exist", file=sys.stderr)
         return 1
 
-    report = isoinspect.inspect_iso(iso_path)
+    report = isoinspect.inspect_iso(iso_path, checksum_progress())
     if not report.volume_id_ok and not args.force:
         print(
             f"error: {iso_path} has volume id {report.volume_id!r}, expected {constants.ISO_VOLID!r} "

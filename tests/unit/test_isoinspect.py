@@ -69,6 +69,14 @@ def test_hash_file_matches_hashlib(tmp_path):
     assert isoinspect.hash_file(path) == expected
 
 
+def test_hash_file_reports_progress(tmp_path):
+    path = tmp_path / "data.bin"
+    path.write_bytes(b"x" * 10)
+    calls = []
+    isoinspect.hash_file(path, chunk_size=4, progress=lambda d, t: calls.append((d, t)))
+    assert calls == [(4, 10), (8, 10), (10, 10)]
+
+
 def test_verify_source_checksum_ok(tmp_path):
     iso_path = tmp_path / "mabox.iso"
     iso_path.write_bytes(b"payload")
