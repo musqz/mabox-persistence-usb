@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- `write` and `inspect` show a live percentage while the ISO checksum is
+  verified. The progress goes to stderr; the `write` intro notes that a
+  large ISO takes a few minutes.
+- `write` reads the ISO volume id first and refuses a non-mabox ISO before
+  hashing it. `--force` still runs the checksum.
+
 ## 0.2.8
 
 - Removed `--encrypt-persist` and `--persist-size`. Neither had a consumer:
